@@ -27,7 +27,6 @@ const experience = [
 const profile = {
   avatar: "/profile.png",
   name: "Noctenz",
-  handle: "instagram: @mhmmdshandiakbar",
   bio: "Minecraft enthusiast since 2014, specializing 3D Modeling, Texturing, Confuguration. I have a strong passion for creating immersive experiences and captivating visuals within the Minecraft universe.",
 };
 
@@ -159,9 +158,6 @@ export default function ExperienceSkills() {
             <div>
               <div className="font-display text-base font-bold sm:text-lg" style={{ color: "var(--text)" }}>
                 {profile.name}
-              </div>
-              <div className="font-mono-label text-[11px] uppercase" style={{ color: "var(--accent)" }}>
-                {profile.handle}
               </div>
               <p className="mt-1 text-sm" style={{ color: "var(--text-muted)" }}>
                 {profile.bio}

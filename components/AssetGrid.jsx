@@ -1,7 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
+import { Info } from "lucide-react";
 import FadeUp from "./FadeUp";
 
 function preventImageContextMenu(e) {
@@ -54,6 +55,115 @@ function Thumbnail({ src, alt, imgClassName = "", skeletonClassName = "" }) {
         onLoad={() => setLoaded(true)}
         className={`transition-opacity duration-500 ${loaded ? "opacity-100" : "opacity-0"} ${imgClassName}`}
       />
+    </div>
+  );
+}
+
+function cardBgStyle(url) {
+  return {
+    backgroundImage: `url("${url}")`,
+    backgroundSize: "cover",
+    backgroundPosition: "center",
+    backgroundRepeat: "no-repeat",
+  };
+}
+
+function CardFooter({ title, description, image, text1, text2 }) {
+  const hasInfo = Boolean(image || text1 || text2);
+  const [showInfo, setShowInfo] = useState(false);
+  const btnRef = useRef(null);
+  const pointerType = useRef("mouse");
+
+  useEffect(() => {
+    if (!showInfo) return;
+    const onDown = (e) => {
+      if (!btnRef.current?.contains(e.target)) setShowInfo(false);
+    };
+    document.addEventListener("pointerdown", onDown);
+    return () => document.removeEventListener("pointerdown", onDown);
+  }, [showInfo]);
+
+  const layerClassName = "col-start-1 row-start-1 min-w-0 transition-opacity duration-300";
+
+  return (
+    <div className="pointer-events-none flex items-center gap-2 p-3">
+      <div className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)]">
+        <div
+          aria-hidden={showInfo}
+          className={`${layerClassName} ${showInfo ? "opacity-0" : "opacity-100"}`}
+        >
+          <div className="truncate text-xs font-semibold" style={{ color: "var(--text)" }}>
+            {title}
+          </div>
+          {description ? (
+            <div className="mt-0.5 truncate text-[11px]" style={{ color: "var(--text-muted)" }}>
+              {description}
+            </div>
+          ) : null}
+        </div>
+
+        {hasInfo ? (
+          <div
+            aria-hidden={!showInfo}
+            className={`${layerClassName} flex items-center gap-2 ${showInfo ? "opacity-100" : "opacity-0"}`}
+          >
+            {image ? (
+              <img
+                src={image}
+                alt=""
+                draggable={false}
+                onContextMenu={preventImageContextMenu}
+                className="h-8 w-8 shrink-0 object-contain"
+              />
+            ) : null}
+            <div className="min-w-0 flex-1">
+              {text1 ? (
+                <div className="truncate text-xs font-semibold" style={{ color: "var(--text)" }}>
+                  {text1}
+                </div>
+              ) : null}
+              {text2 ? (
+                <div className="mt-0.5 truncate text-[11px]" style={{ color: "var(--text-muted)" }}>
+                  {text2}
+                </div>
+              ) : null}
+            </div>
+          </div>
+        ) : null}
+      </div>
+
+      {hasInfo ? (
+        <button
+          ref={btnRef}
+          type="button"
+          aria-label={`Info: ${title}`}
+          aria-pressed={showInfo}
+          onPointerEnter={(e) => {
+            pointerType.current = e.pointerType;
+            if (e.pointerType === "mouse") setShowInfo(true);
+          }}
+          onPointerLeave={(e) => {
+            if (e.pointerType === "mouse") setShowInfo(false);
+          }}
+          onPointerDown={(e) => {
+            pointerType.current = e.pointerType;
+          }}
+          onClick={() => {
+            if (pointerType.current !== "mouse") setShowInfo((v) => !v);
+          }}
+          onFocus={(e) => {
+            if (e.currentTarget.matches(":focus-visible")) setShowInfo(true);
+          }}
+          onBlur={() => setShowInfo(false)}
+          onKeyDown={(e) => {
+            if (e.key === "Escape") setShowInfo(false);
+          }}
+          className="pointer-events-auto relative z-10 -my-1 flex h-6 w-6 shrink-0 items-center justify-center rounded-full transition-colors hover:text-[color:var(--accent-bright)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[color:var(--accent)]"
+          style={{ color: showInfo ? "var(--accent-bright)" : "var(--text-muted)" }}
+        >
+          <Info size={16} strokeWidth={2} />
+        </button>
+      ) : null}
     </div>
   );
 }
@@ -123,17 +233,14 @@ export default function AssetGrid({ files }) {
 
           const cardInner = (
             <>
-              <div
-                /*className="flex aspect-square items-center justify-center overflow-hidden"
-                style={{ backgroundColor: "var(--surface-2, var(--surface))" }}*/
-                className="flex aspect-square items-center justify-center overflow-hidden relative"
-                style={{
-                  backgroundImage: `url("/card-bg.png")`,
-                  backgroundSize: "cover",
-                  backgroundPosition: "center",
-                  backgroundRepeat: "no-repeat",
-                }}
-              >
+              <div className="pointer-events-none relative flex aspect-square items-center justify-center overflow-hidden">
+                <div aria-hidden="true" className="absolute inset-0" style={cardBgStyle("/card-bg.png")} />
+                <div
+                  aria-hidden="true"
+                  className="absolute inset-0 opacity-0 transition-opacity duration-300 group-hover:opacity-100"
+                  style={cardBgStyle("/card-bg-hover.png")}
+                />
+
                 {isImage ? (
                   <Thumbnail
                     src={file.url}
@@ -141,63 +248,54 @@ export default function AssetGrid({ files }) {
                     imgClassName="h-full w-full object-cover transition-transform duration-500 group-hover:scale-110"
                   />
                 ) : (
-                  <span className="font-display text-3xl font-bold uppercase" style={{ color: "var(--accent)" }}>
+                  <span
+                    className="font-display relative text-3xl font-bold uppercase"
+                    style={{ color: "var(--accent)" }}
+                  >
                     {file.name.split(".").pop()?.slice(0, 4)}
                   </span>
                 )}
               </div>
 
-              <div className="p-3">
-                <div
-                  className="truncate text-xs font-semibold"
-                  style={{ color: "var(--text)" }}
-                  title={displayTitle}
-                >
-                  {displayTitle}
-                </div>
-                {file.description ? (
-                  <div
-                    className="mt-0.5 truncate text-[11px]"
-                    style={{ color: "var(--text-muted)" }}
-                    title={file.description}
-                  >
-                    {file.description}
-                  </div>
-                ) : null}
-              </div>
+              <CardFooter
+                title={displayTitle}
+                description={file.description}
+                image={file.infoImage}
+                text1={file.text1}
+                text2={file.text2}
+              />
             </>
           );
 
           const cardClassName =
-            "group block overflow-hidden rounded-lg border transition-transform duration-300 hover:-translate-y-1";
+            "group relative overflow-hidden rounded-lg border transition-transform duration-300 hover:-translate-y-1";
           const cardStyle = { borderColor: "var(--border)", backgroundColor: "var(--surface)" };
 
-          if (isImage) {
-            return (
-              <FadeUp key={file.name} delay={i * 0.04}>
-                <button
-                  type="button"
-                  onClick={() => openLightbox(file)}
-                  className={`${cardClassName} w-full text-left`}
-                  style={cardStyle}
-                >
-                  {cardInner}
-                </button>
-              </FadeUp>
-            );
-          }
+          const overlayClassName =
+            "absolute inset-0 z-[1] block h-full w-full cursor-pointer rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[color:var(--accent)]";
 
           return (
             <FadeUp key={file.name} delay={i * 0.04}>
-              <a
-                href={file.url}
-                target="_blank"
-                rel="noopener noreferrer"
-                className={cardClassName}
-                style={cardStyle}
-              >
+              <div className={cardClassName} style={cardStyle}>
                 {cardInner}
-              </a>
+                {isImage ? (
+                  <button
+                    type="button"
+                    aria-label={displayTitle}
+                    onClick={() => openLightbox(file)}
+                    onContextMenu={preventImageContextMenu}
+                    className={overlayClassName}
+                  />
+                ) : (
+                  <a
+                    href={file.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label={displayTitle}
+                    className={overlayClassName}
+                  />
+                )}
+              </div>
             </FadeUp>
           );
         })}
@@ -215,7 +313,6 @@ export default function AssetGrid({ files }) {
             style={{ backgroundColor: "rgba(0,0,0,0.85)" }}
             onClick={closeLightbox}
           >
-            {/* Close */}
             <button
               type="button"
               onClick={closeLightbox}
@@ -226,7 +323,6 @@ export default function AssetGrid({ files }) {
               ✕
             </button>
 
-            {/* Prev */}
             {images.length > 1 ? (
               <button
                 type="button"
@@ -242,7 +338,6 @@ export default function AssetGrid({ files }) {
               </button>
             ) : null}
 
-            {/* Next */}
             {images.length > 1 ? (
               <button
                 type="button"
