@@ -45,6 +45,13 @@ body {
   transition: background-color 0.25s ease, color 0.25s ease;
 }
 
+video {
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+  transform: translateZ(0);
+  will-change: transform;
+}
+
 ::selection {
   background-color: var(--accent);
   color: var(--bg);

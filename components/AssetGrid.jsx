@@ -26,25 +26,42 @@ function isImageFile(file) {
   return ext ? IMAGE_EXTENSIONS.has(ext) : false;
 }
 
+const VIDEO_EXTENSIONS = new Set(["webm"]);
+
+function isVideoFile(file) {
+  if (file.contentType?.startsWith("video/")) return true;
+  const ext = file.name.split(".").pop()?.toLowerCase();
+  return ext ? VIDEO_EXTENSIONS.has(ext) : false;
+}
+
+function isMediaFile(file) {
+  return isImageFile(file) || isVideoFile(file);
+}
+
+function ThumbSkeleton({ loaded, className = "" }) {
+  return (
+    <div
+      className={`absolute inset-0 flex items-center justify-center transition-opacity duration-300 ${loaded ? "opacity-0" : "opacity-100"
+        } ${className}`}
+      style={{ backgroundColor: "var(--surface-2, var(--border))" }}
+      aria-hidden="true"
+    >
+      <img
+        src="/favicon.png"
+        alt=""
+        className="h-16 w-16 animate-pulse opacity-60"
+        draggable={false}
+      />
+    </div>
+  );
+}
+
 function Thumbnail({ src, alt, imgClassName = "", skeletonClassName = "" }) {
   const [loaded, setLoaded] = useState(false);
 
   return (
     <div className="relative h-full w-full">
-      <div
-        className={`absolute inset-0 flex items-center justify-center transition-opacity duration-300 ${loaded ? "opacity-0" : "opacity-100"
-          } ${skeletonClassName}`}
-        style={{ backgroundColor: "var(--surface-2, var(--border))" }}
-        aria-hidden="true"
-      >
-
-        <img
-          src="/favicon.png"
-          alt=""
-          className="h-16 w-16 animate-pulse opacity-60"
-          draggable={false}
-        />
-      </div>
+      <ThumbSkeleton loaded={loaded} className={skeletonClassName} />
 
       <img
         src={src}
@@ -54,6 +71,68 @@ function Thumbnail({ src, alt, imgClassName = "", skeletonClassName = "" }) {
         onContextMenu={preventImageContextMenu}
         onLoad={() => setLoaded(true)}
         className={`transition-opacity duration-500 ${loaded ? "opacity-100" : "opacity-0"} ${imgClassName}`}
+      />
+    </div>
+  );
+}
+
+function VideoThumbnail({ src, label, hoverPlay = true, videoClassName = "", skeletonClassName = "" }) {
+  const [loaded, setLoaded] = useState(false);
+  const videoRef = useRef(null);
+
+  useEffect(() => {
+    if (!hoverPlay) return;
+    const video = videoRef.current;
+    const card = video?.closest("[data-asset-card]");
+    if (!video || !card) return;
+
+    const play = () => {
+      video.play().catch(() => { });
+    };
+    const stop = () => {
+      video.pause();
+      video.currentTime = 0;
+    };
+    const onPointerEnter = (e) => {
+      if (e.pointerType !== "touch") play();
+    };
+    const onPointerLeave = (e) => {
+      if (e.pointerType !== "touch") stop();
+    };
+    const onFocusIn = (e) => {
+      if (e.target.matches?.(":focus-visible")) play();
+    };
+
+    card.addEventListener("pointerenter", onPointerEnter);
+    card.addEventListener("pointerleave", onPointerLeave);
+    card.addEventListener("focusin", onFocusIn);
+    card.addEventListener("focusout", stop);
+    return () => {
+      card.removeEventListener("pointerenter", onPointerEnter);
+      card.removeEventListener("pointerleave", onPointerLeave);
+      card.removeEventListener("focusin", onFocusIn);
+      card.removeEventListener("focusout", stop);
+    };
+  }, [hoverPlay]);
+
+  return (
+    <div className="relative h-full w-full">
+      <ThumbSkeleton loaded={loaded} className={skeletonClassName} />
+
+      <video
+        ref={videoRef}
+        src={hoverPlay ? `${src}#t=0.001` : src}
+        aria-label={label}
+        muted
+        loop
+        playsInline
+        autoPlay={!hoverPlay}
+        preload={hoverPlay ? "metadata" : "auto"}
+        disablePictureInPicture
+        draggable={false}
+        onContextMenu={preventImageContextMenu}
+        onLoadedData={() => setLoaded(true)}
+        className={`transition-opacity duration-500 ${loaded ? "opacity-100" : "opacity-0"} ${videoClassName}`}
       />
     </div>
   );
@@ -168,22 +247,22 @@ function CardFooter({ title, description, image, text1, text2 }) {
   );
 }
 
-export default function AssetGrid({ files }) {
-  const images = files.filter(isImageFile);
+export default function AssetGrid({ files, hoverPlay = true }) {
+  const media = files.filter(isMediaFile);
   const [lightboxIndex, setLightboxIndex] = useState(null);
 
   const openLightbox = (file) => {
-    const idx = images.findIndex((f) => f.name === file.name);
+    const idx = media.findIndex((f) => f.name === file.name);
     if (idx !== -1) setLightboxIndex(idx);
   };
   const closeLightbox = () => setLightboxIndex(null);
   const showPrev = useCallback(
-    () => setLightboxIndex((i) => (i === null ? i : (i - 1 + images.length) % images.length)),
-    [images.length]
+    () => setLightboxIndex((i) => (i === null ? i : (i - 1 + media.length) % media.length)),
+    [media.length]
   );
   const showNext = useCallback(
-    () => setLightboxIndex((i) => (i === null ? i : (i + 1) % images.length)),
-    [images.length]
+    () => setLightboxIndex((i) => (i === null ? i : (i + 1) % media.length)),
+    [media.length]
   );
 
   useEffect(() => {
@@ -206,7 +285,8 @@ export default function AssetGrid({ files }) {
     };
   }, [lightboxIndex, showPrev, showNext]);
 
-  const activeFile = lightboxIndex !== null ? images[lightboxIndex] : null;
+  const activeFile = lightboxIndex !== null ? media[lightboxIndex] : null;
+  const activeIsVideo = activeFile ? isVideoFile(activeFile) : false;
   const [lightboxImageLoaded, setLightboxImageLoaded] = useState(false);
 
   useEffect(() => {
@@ -229,6 +309,8 @@ export default function AssetGrid({ files }) {
       <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4">
         {files.map((file, i) => {
           const isImage = isImageFile(file);
+          const isVideo = !isImage && isVideoFile(file);
+          const isViewable = isImage || isVideo;
           const displayTitle = file.title || file.name;
 
           const cardInner = (
@@ -246,6 +328,13 @@ export default function AssetGrid({ files }) {
                     src={file.url}
                     alt={displayTitle}
                     imgClassName="h-full w-full object-cover transition-transform duration-500 group-hover:scale-110"
+                  />
+                ) : isVideo ? (
+                  <VideoThumbnail
+                    src={file.url}
+                    label={displayTitle}
+                    hoverPlay={hoverPlay}
+                    videoClassName="h-full w-full object-cover transition-transform duration-500 group-hover:scale-110"
                   />
                 ) : (
                   <span
@@ -276,9 +365,9 @@ export default function AssetGrid({ files }) {
 
           return (
             <FadeUp key={file.name} delay={i * 0.04}>
-              <div className={cardClassName} style={cardStyle}>
+              <div className={cardClassName} style={cardStyle} data-asset-card>
                 {cardInner}
-                {isImage ? (
+                {isViewable ? (
                   <button
                     type="button"
                     aria-label={displayTitle}
@@ -323,14 +412,14 @@ export default function AssetGrid({ files }) {
               ✕
             </button>
 
-            {images.length > 1 ? (
+            {media.length > 1 ? (
               <button
                 type="button"
                 onClick={(e) => {
                   e.stopPropagation();
                   showPrev();
                 }}
-                aria-label="Previous image"
+                aria-label="Previous"
                 className="absolute left-2 top-1/2 z-10 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full text-2xl transition-colors hover:bg-white/10 sm:left-6"
                 style={{ color: "#fff" }}
               >
@@ -338,14 +427,14 @@ export default function AssetGrid({ files }) {
               </button>
             ) : null}
 
-            {images.length > 1 ? (
+            {media.length > 1 ? (
               <button
                 type="button"
                 onClick={(e) => {
                   e.stopPropagation();
                   showNext();
                 }}
-                aria-label="Next image"
+                aria-label="Next"
                 className="absolute right-2 top-1/2 z-10 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full text-2xl transition-colors hover:bg-white/10 sm:right-6"
                 style={{ color: "#fff" }}
               >
@@ -375,16 +464,34 @@ export default function AssetGrid({ files }) {
                     />
                   </div>
                 ) : null}
-                <img
-                  src={activeFile.url}
-                  alt={activeFile.title || activeFile.name}
-                  draggable={false}
-                  onContextMenu={preventImageContextMenu}
-                  onLoad={() => setLightboxImageLoaded(true)}
-                  className={`max-h-[70vh] max-w-full rounded-lg object-contain transition-opacity duration-300 ${lightboxImageLoaded ? "opacity-100" : "absolute opacity-0"
-                    }`}
-                  style={{ border: "1px solid var(--border)" }}
-                />
+                {activeIsVideo ? (
+                  <video
+                    src={activeFile.url}
+                    aria-label={activeFile.title || activeFile.name}
+                    autoPlay
+                    loop
+                    playsInline
+                    controls
+                    controlsList="nodownload"
+                    disablePictureInPicture
+                    onContextMenu={preventImageContextMenu}
+                    onLoadedData={() => setLightboxImageLoaded(true)}
+                    className={`max-h-[70vh] max-w-full rounded-lg object-contain transition-opacity duration-300 ${lightboxImageLoaded ? "opacity-100" : "absolute opacity-0"
+                      }`}
+                    style={{ border: "1px solid var(--border)" }}
+                  />
+                ) : (
+                  <img
+                    src={activeFile.url}
+                    alt={activeFile.title || activeFile.name}
+                    draggable={false}
+                    onContextMenu={preventImageContextMenu}
+                    onLoad={() => setLightboxImageLoaded(true)}
+                    className={`max-h-[70vh] max-w-full rounded-lg object-contain transition-opacity duration-300 ${lightboxImageLoaded ? "opacity-100" : "absolute opacity-0"
+                      }`}
+                    style={{ border: "1px solid var(--border)" }}
+                  />
+                )}
                 <div
                   className="pointer-events-none absolute inset-0 flex items-center justify-center overflow-hidden"
                   style={{
@@ -418,9 +525,9 @@ export default function AssetGrid({ files }) {
                   </p>
                 ) : null}
                 <div className="mt-2 flex items-center justify-center gap-3 font-mono-label text-[10px] uppercase" style={{ color: "rgba(255,255,255,0.5)" }}>
-                  {images.length > 1 ? (
+                  {media.length > 1 ? (
                     <span>
-                      {lightboxIndex + 1} / {images.length}
+                      {lightboxIndex + 1} / {media.length}
                     </span>
                   ) : null}
                 </div>
